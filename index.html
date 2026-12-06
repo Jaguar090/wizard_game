@@ -1,0 +1,1836 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Magic Wand AR Prototype v4</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #0b0d14;
+      color: #f3f4f6;
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.15rem;
+      letter-spacing: 0.04em;
+    }
+    .panel {
+      background: #161925;
+      border: 1px solid #2b3145;
+      border-radius: 10px;
+      padding: 10px 14px;
+      max-width: 840px;
+      width: 100%;
+      margin-bottom: 10px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+    }
+    .control-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      background: #4f46e5;
+      color: #fff;
+      border: none;
+      padding: 7px 12px;
+      border-radius: 6px;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+    button:hover { background: #4338ca; }
+    button:disabled { background: #4b5563; cursor: not-allowed; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.mode-btn.active {
+      background: #0ea5e9;
+      color: #082f49;
+    }
+    .color-chip {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 2px solid #fff;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+    }
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 840px;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border: 2px solid #2b3145;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+    .gameover-overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(9, 11, 18, 0.78);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+    }
+    .gameover-overlay.show {
+      display: flex;
+    }
+    .gameover-title {
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: #f87171;
+      letter-spacing: 0.08em;
+    }
+    .gameover-score {
+      font-size: 1.25rem;
+      color: #e2e8f0;
+    }
+    .hud-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    @media (max-width: 680px) {
+      .hud-grid { grid-template-columns: 1fr; }
+    }
+    .gauge-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+    }
+    .gauge-label {
+      width: 96px;
+      font-weight: bold;
+    }
+    .gauge-track {
+      flex: 1;
+      height: 12px;
+      background: #2b3145;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .gauge-fill {
+      height: 100%;
+      width: 0%;
+      transition: width 0.05s linear;
+    }
+    .gauge-fill.swing { background: #10b981; }
+    .gauge-fill.spell { background: #f59e0b; }
+    .gauge-time {
+      width: 46px;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: #cbd5e1;
+    }
+    .speech-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      margin-top: 6px;
+      padding-top: 6px;
+      border-top: 1px solid #2b3145;
+    }
+    .lamp {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #6b7280;
+      flex-shrink: 0;
+    }
+    .lamp.ok { background: #22c55e; box-shadow: 0 0 8px #22c55e; }
+    .lamp.warn { background: #eab308; box-shadow: 0 0 8px #eab308; }
+    .lamp.err { background: #ef4444; box-shadow: 0 0 8px #ef4444; }
+    .voice-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #2b3145;
+      color: #9ca3af;
+      font-weight: bold;
+      font-size: 0.75rem;
+      flex-shrink: 0;
+    }
+    .voice-badge.active {
+      background: #38bdf8;
+      color: #082f49;
+    }
+    .transcript {
+      flex: 1;
+      color: #93c5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .log-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      background: #0e1018;
+      border-radius: 6px;
+      padding: 8px;
+      height: 112px;
+      overflow-y: auto;
+      line-height: 1.45;
+    }
+    .log-line { margin-bottom: 2px; }
+    .log-ok { color: #34d399; }
+    .log-warn { color: #fbbf24; }
+    .log-info { color: #93c5fd; }
+    .log-shield { color: #22d3ee; }
+    .log-dmg { color: #f87171; }
+    .log-mute { color: #9ca3af; }
+    .hint {
+      max-width: 840px;
+      width: 100%;
+      font-size: 0.78rem;
+      color: #9ca3af;
+      line-height: 1.55;
+    }
+  </style>
+</head>
+<body>
+  <h1>魔法の杖 ARプロトタイプ v4（擬似3D・予兆攻撃・シールド＆ジャストガード）</h1>
+
+  <div class="panel controls">
+    <div class="control-group">
+      <button id="startBtn">カメラ＆音声を開始</button>
+      <button id="restartSpeechBtn" class="secondary" disabled>音声リセット</button>
+      <label title="OFFで1フレーズごとに再起動（推奨）">
+        <input id="continuousToggle" type="checkbox" autocomplete="off" />
+        continuous
+      </label>
+      <span>色: <span id="colorChip" class="color-chip" style="background:#ff2e93;"></span></span>
+    </div>
+
+    <div class="control-group">
+      <button class="secondary mode-btn active" data-mode="camera">カメラ表示</button>
+      <button class="secondary mode-btn" data-mode="wand">杖トレース</button>
+      <button class="secondary mode-btn" data-mode="tip">先端のみ</button>
+    </div>
+
+    <div class="control-group">
+      <label>色許容 <input id="tolRange" type="range" min="10" max="50" value="22" /></label>
+      <label>振り感度 <input id="swingRange" type="range" min="15" max="80" value="35" /></label>
+    </div>
+  </div>
+
+  <div class="stage-wrap">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    <div id="gameoverOverlay" class="gameover-overlay">
+      <div class="gameover-title">GAME OVER</div>
+      <div id="finalScoreText" class="gameover-score">SCORE: 0</div>
+      <button id="retryBtn">もう一度プレイ</button>
+    </div>
+  </div>
+
+  <div class="panel hud-grid">
+    <div>
+      <div class="gauge-row">
+        <span class="gauge-label" id="swingLabel">振り: 待機</span>
+        <div class="gauge-track"><div id="swingBar" class="gauge-fill swing"></div></div>
+        <span class="gauge-time" id="swingTime">0.0s</span>
+      </div>
+      <div class="gauge-row">
+        <span class="gauge-label" id="spellLabel">呪文: 待機</span>
+        <div class="gauge-track"><div id="spellBar" class="gauge-fill spell"></div></div>
+        <span class="gauge-time" id="spellTime">0.0s</span>
+      </div>
+      <div class="speech-status">
+        <span id="speechLamp" class="lamp"></span>
+        <span id="speechStateText">未開始</span>
+        <span id="voiceBadge" class="voice-badge">声: 無音</span>
+        <span id="transcript" class="transcript">-</span>
+      </div>
+    </div>
+
+    <div id="logBox" class="log-box"></div>
+  </div>
+
+  <div class="hint">
+    呪文: <strong>ファイア</strong>(高火力) / <strong>サンダー</strong>(広範囲・高速) / <strong>アイス</strong>(標準) / <strong>シールド・バリア・ガード</strong>(1.8秒防御・直前発動でジャストガード跳ね返し)<br>
+    操作: ①開始 → ②カメラ画面で杖の先端をクリックして色登録 → ③「杖トレース」へ切替推奨。テスト用キー: <strong>1</strong>=ファイア / <strong>2</strong>=サンダー / <strong>3</strong>=アイス / <strong>4</strong>=シールド
+  </div>
+
+  <video id="video" autoplay playsinline muted style="display:none;"></video>
+  <canvas id="procCanvas" width="160" height="120" style="display:none;"></canvas>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const procCanvas = document.getElementById("procCanvas");
+    const procCtx = procCanvas.getContext("2d", { willReadFrequently: true });
+    const video = document.getElementById("video");
+
+    const startBtn = document.getElementById("startBtn");
+    const retryBtn = document.getElementById("retryBtn");
+    const gameoverOverlay = document.getElementById("gameoverOverlay");
+    const finalScoreText = document.getElementById("finalScoreText");
+    const restartSpeechBtn = document.getElementById("restartSpeechBtn");
+    const continuousToggle = document.getElementById("continuousToggle");
+    const colorChip = document.getElementById("colorChip");
+    const tolRange = document.getElementById("tolRange");
+    const swingRange = document.getElementById("swingRange");
+    const modeBtns = document.querySelectorAll(".mode-btn");
+
+    const swingLabel = document.getElementById("swingLabel");
+    const swingBar = document.getElementById("swingBar");
+    const swingTimeEl = document.getElementById("swingTime");
+    const spellLabel = document.getElementById("spellLabel");
+    const spellBar = document.getElementById("spellBar");
+    const spellTimeEl = document.getElementById("spellTime");
+
+    const speechLamp = document.getElementById("speechLamp");
+    const speechStateText = document.getElementById("speechStateText");
+    const voiceBadge = document.getElementById("voiceBadge");
+    const transcriptEl = document.getElementById("transcript");
+    const logBox = document.getElementById("logBox");
+
+    continuousToggle.checked = false;
+
+    let viewMode = "camera";
+    modeBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        viewMode = btn.dataset.mode;
+        modeBtns.forEach((b) => b.classList.toggle("active", b === btn));
+      });
+    });
+
+    // 擬似3D（1点透視）定数
+    // z = 1.0 (最奥) ～ z = 0.0 (プレイヤー目の前)
+    const VP_X = canvas.width * 0.5;
+    const VP_Y = 205;
+    function project3D(wx, wy, z) {
+      const clampedZ = Math.max(-0.1, z);
+      const scale = 0.45 / (clampedZ + 0.35);
+      const sx = VP_X + wx * 340 * scale;
+      const floorY = VP_Y + 345 * scale;
+      const sy = floorY - wy * 220 * scale;
+      return { sx, sy, floorY, scale };
+    }
+
+    let targetHSV = { h: 330, s: 75, v: 80 };
+
+    const WAND_CONFIG = {
+      followRatio: 0.55,
+      baseLerp: 0.10,
+      maxLength: 250,
+      minLength: 90,
+      trailFrames: 7,
+      slashMidRatio: 0.42
+    };
+
+    const DEFAULT_TIP = { x: canvas.width * 0.52, y: canvas.height * 0.56 };
+
+    const wand = {
+      detected: false,
+      lostSince: 0,
+      x: DEFAULT_TIP.x,
+      y: DEFAULT_TIP.y,
+      prevX: DEFAULT_TIP.x,
+      prevY: DEFAULT_TIP.y,
+      vx: 0,
+      vy: 0,
+      displayX: DEFAULT_TIP.x,
+      displayY: DEFAULT_TIP.y,
+      baseX: canvas.width * 0.55,
+      baseY: canvas.height + 30,
+      drawBaseX: canvas.width * 0.55,
+      drawBaseY: canvas.height + 30,
+      speed: 0,
+      smoothSpeed: 0,
+      slashTrail: []
+    };
+
+    // 判定・シールド定数
+    const WINDOW_MS = 1500;
+    const COOLDOWN_MS = 850;
+    const WATCHDOG_MS = 2500;
+    const SHIELD_DURATION_MS = 1800;
+    const SHIELD_COOLDOWN_MS = 1500;
+    const JUST_GUARD_MS = 500; // シールド発動から0.5秒以内の着弾でジャストガード
+
+    // 呪文辞書
+    const SPELLS = {
+      fire: {
+        name: "ファイア",
+        kind: "attack",
+        keywords: ["ファイア", "ファイヤ", "ふぁいあ", "ふぁいや", "fire", "火"],
+        color: "#ff5722",
+        subColor: "#ffd54f",
+        damage: 45,
+        radius: 36,
+        hitRadius: 56,
+        zSpeed: 0.036
+      },
+      thunder: {
+        name: "サンダー",
+        kind: "attack",
+        keywords: ["サンダー", "さんだー", "thunder", "雷", "かみなり"],
+        color: "#facc15",
+        subColor: "#ffffff",
+        damage: 32,
+        radius: 44,
+        hitRadius: 85, // 広範囲
+        zSpeed: 0.052
+      },
+      ice: {
+        name: "アイス",
+        kind: "attack",
+        keywords: ["アイス", "あいす", "ice", "氷", "こおり", "ブリザード", "合図", "愛す"],
+        color: "#38bdf8",
+        subColor: "#e0f2fe",
+        damage: 38,
+        radius: 38,
+        hitRadius: 62,
+        zSpeed: 0.032
+      },
+      shield: {
+        name: "シールド",
+        kind: "defense",
+        keywords: ["シールド", "しーるど", "バリア", "ばりあ", "ガード", "がーど", "プロテクト", "shield", "防御", "ぼうぎょ"],
+        color: "#22d3ee",
+        subColor: "#cffafe"
+      }
+    };
+
+    // ゲーム状態
+    let running = false;
+    let gameOver = false;
+    let startTime = 0;
+    let score = 0;
+    let playerHp = 100;
+    const PLAYER_MAX_HP = 100;
+    let nextEnemyId = 1;
+    let lastSpawnTime = 0;
+
+    let lastSwingTime = 0;
+    let lastSpellTime = 0;
+    let lastSpellType = null;
+    let cooldownUntil = 0;
+
+    // シールド状態
+    let shieldStartTime = 0;
+    let shieldEndTime = 0;
+    let shieldCooldownUntil = 0;
+
+    // 画面演出
+    let damageFlash = 0;
+    let parryFlash = 0;
+
+    let recognition = null;
+    let restartTimer = null;
+    let speechWatchdog = null;
+
+    const enemies = [];
+    const projectiles = [];
+    const enemyShots = [];
+    const particles = [];
+    const floatTexts = [];
+
+    function resetGameState() {
+      gameOver = false;
+      score = 0;
+      playerHp = PLAYER_MAX_HP;
+      enemies.length = 0;
+      projectiles.length = 0;
+      enemyShots.length = 0;
+      particles.length = 0;
+      floatTexts.length = 0;
+      lastSwingTime = 0;
+      lastSpellTime = 0;
+      lastSpellType = null;
+      cooldownUntil = 0;
+      shieldStartTime = 0;
+      shieldEndTime = 0;
+      shieldCooldownUntil = 0;
+      damageFlash = 0;
+      parryFlash = 0;
+      lastSpawnTime = performance.now();
+      gameoverOverlay.classList.remove("show");
+
+      // 初期配置（接近型1＋遠距離型1）
+      spawnEnemy("chaser", 0.95);
+      spawnEnemy("mage", 0.85);
+      addLog("バトル開始！", "log-info");
+    }
+
+    function addLog(message, cls = "log-info") {
+      const sec = ((performance.now() - startTime) / 1000).toFixed(1).padStart(5, " ");
+      const div = document.createElement("div");
+      div.className = `log-line ${cls}`;
+      div.textContent = `[${sec}s] ${message}`;
+      logBox.prepend(div);
+      while (logBox.children.length > 35) {
+        logBox.removeChild(logBox.lastChild);
+      }
+    }
+
+    function addFloatText(x, y, text, color = "#ffffff", size = 22) {
+      floatTexts.push({ x, y, text, color, size, life: 1.0, vy: -1.3 });
+    }
+
+    function spawnBurst(x, y, color, subColor, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 2 + Math.random() * 5.5;
+        particles.push({
+          x, y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: 1.0,
+          color: i % 2 === 0 ? color : subColor,
+          size: 3.5 + Math.random() * 4.5
+        });
+      }
+    }
+
+    function setSpeechState(state, text) {
+      speechLamp.className = `lamp ${state}`;
+      speechStateText.textContent = text;
+    }
+
+    function setVoiceActive(active) {
+      voiceBadge.className = active ? "voice-badge active" : "voice-badge";
+      voiceBadge.textContent = active ? "声: 検知中" : "声: 無音";
+    }
+
+    function clearWatchdog() {
+      if (speechWatchdog) {
+        clearTimeout(speechWatchdog);
+        speechWatchdog = null;
+      }
+    }
+
+    function armWatchdog() {
+      clearWatchdog();
+      speechWatchdog = setTimeout(() => {
+        if (!running || !recognition) return;
+        addLog(`[音声] ${WATCHDOG_MS / 1000}s応答なし → 強制リセット`, "log-warn");
+        setSpeechState("warn", "詰まり復帰中...");
+        setVoiceActive(false);
+        try {
+          recognition.abort();
+        } catch (_) {
+          startSpeechRecognition();
+        }
+      }, WATCHDOG_MS);
+    }
+
+    // 敵のスポーン（接近型 chaser / 遠距離型 mage）
+    function spawnEnemy(forceType = null, initialZ = 1.0) {
+      const mageCount = enemies.filter((e) => e.type === "mage").length;
+      const type = forceType || (mageCount < 1 || Math.random() < 0.45 ? "mage" : "chaser");
+      const wx = (Math.random() - 0.5) * 1.35;
+
+      if (type === "mage") {
+        enemies.push({
+          id: nextEnemyId++,
+          type: "mage",
+          wx,
+          wy: 0.45 + Math.random() * 0.2,
+          z: initialZ,
+          targetZ: 0.46 + Math.random() * 0.16,
+          vx: (Math.random() < 0.5 ? -1 : 1) * 0.005,
+          baseRadius: 50,
+          hp: 75,
+          maxHp: 75,
+          hitFlash: 0,
+          state: "approach", // approach | idle | charging | stunned
+          stateTimer: performance.now(),
+//          nextChargeDelay: 1800 + Math.random() * 1400,
+          nextChargeDelay: 3500 + Math.random() * 2000,
+          phase: Math.random() * Math.PI * 2,
+          sx: VP_X,
+          sy: VP_Y,
+          drawR: 20
+        });
+      } else {
+        enemies.push({
+          id: nextEnemyId++,
+          type: "chaser",
+          wx,
+          wy: 0.22,
+          z: initialZ,
+          vx: (Math.random() < 0.5 ? -1 : 1) * 0.006,
+          vz: 0.0010 + Math.random() * 0.0005,
+//          vz: 0.0024 + Math.random() * 0.001,
+          baseRadius: 56,
+          hp: 65,
+          maxHp: 65,
+          hitFlash: 0,
+          state: "approach",
+          stateTimer: performance.now(),
+          phase: Math.random() * Math.PI * 2,
+          sx: VP_X,
+          sy: VP_Y,
+          drawR: 20
+        });
+      }
+    }
+
+    function damagePlayer(amount, reason) {
+      if (gameOver) return;
+      playerHp = Math.max(0, playerHp - amount);
+      damageFlash = 1.0;
+      addLog(`[被弾] ${reason} (-${amount} HP)`, "log-dmg");
+      addFloatText(canvas.width / 2, canvas.height * 0.42, `-${amount} HP`, "#f87171", 32);
+
+      if (playerHp <= 0) {
+        gameOver = true;
+        finalScoreText.textContent = `SCORE: ${score}`;
+        gameoverOverlay.classList.add("show");
+        addLog("GAME OVER", "log-dmg");
+      }
+    }
+
+    function rgbToHsv(r, g, b) {
+      r /= 255; g /= 255; b /= 255;
+      const max = Math.max(r, g, b), min = Math.min(r, g, b);
+      const d = max - min;
+      let h = 0;
+      if (d !== 0) {
+        if (max === r) h = ((g - b) / d) % 6;
+        else if (max === g) h = (b - r) / d + 2;
+        else h = (r - g) / d + 4;
+        h = Math.round(h * 60);
+        if (h < 0) h += 360;
+      }
+      const s = max === 0 ? 0 : (d / max) * 100;
+      const v = max * 100;
+      return { h, s, v };
+    }
+
+    function hueDist(h1, h2) {
+      const d = Math.abs(h1 - h2);
+      return Math.min(d, 360 - d);
+    }
+
+    // クリックでスポイト取得
+    canvas.addEventListener("click", (e) => {
+      if (!running) return;
+      const rect = canvas.getBoundingClientRect();
+      const px = Math.floor(((e.clientX - rect.left) / rect.width) * procCanvas.width);
+      const py = Math.floor(((e.clientY - rect.top) / rect.height) * procCanvas.height);
+
+      const data = procCtx.getImageData(
+        Math.max(0, px - 1),
+        Math.max(0, py - 1),
+        3,
+        3
+      ).data;
+
+      let r = 0, g = 0, b = 0, count = data.length / 4;
+      for (let i = 0; i < data.length; i += 4) {
+        r += data[i];
+        g += data[i + 1];
+        b += data[i + 2];
+      }
+      r = Math.round(r / count);
+      g = Math.round(g / count);
+      b = Math.round(b / count);
+
+      targetHSV = rgbToHsv(r, g, b);
+      colorChip.style.background = `rgb(${r}, ${g}, ${b})`;
+      addLog(`追跡色を更新 (H:${targetHSV.h} S:${Math.round(targetHSV.s)} V:${Math.round(targetHSV.v)})`, "log-mute");
+    });
+
+    // キーボードテスト（1〜4）
+    window.addEventListener("keydown", (e) => {
+      if (!running || gameOver) return;
+      if (e.key === "1") registerSpell("fire", "Key:1");
+      if (e.key === "2") registerSpell("thunder", "Key:2");
+      if (e.key === "3") registerSpell("ice", "Key:3");
+      if (e.key === "4") registerSpell("shield", "Key:4");
+    });
+
+    function registerSpell(type, source) {
+      if (gameOver) return;
+      const now = performance.now();
+      const spec = SPELLS[type];
+
+      if (type === "shield") {
+        if (now < shieldEndTime) {
+          addLog("[呪文] シールド → すでに展開中", "log-mute");
+          return;
+        }
+        if (now < shieldCooldownUntil) {
+          const rem = ((shieldCooldownUntil - now) / 1000).toFixed(1);
+          addLog(`[呪文] シールド → クールタイム残 ${rem}s`, "log-mute");
+          return;
+        }
+      } else if (now < cooldownUntil) {
+        const rem = ((cooldownUntil - now) / 1000).toFixed(2);
+        addLog(`[呪文] ${spec.name} (${source}) → 無視 (クールタイム残 ${rem}s)`, "log-mute");
+        return;
+      }
+
+      lastSpellType = type;
+      lastSpellTime = now;
+
+      if (lastSwingTime === 0) {
+        addLog(`[呪文] ${spec.name} (${source}) → 振り待ち`, "log-warn");
+      } else if (now - lastSwingTime > WINDOW_MS) {
+        const diffSec = ((now - lastSwingTime) / 1000).toFixed(2);
+        addLog(`[呪文] ${spec.name} (${source}) → 振り待ち (前回振りから ${diffSec}s経過)`, "log-warn");
+      }
+      tryCastMagic(now, "spell");
+    }
+
+    function registerSwing(now, speed) {
+      if (gameOver) return;
+      if (now < cooldownUntil && lastSpellType !== "shield") return;
+      const isNewSwing = now - lastSwingTime > 250;
+      lastSwingTime = now;
+
+      if (isNewSwing && (lastSpellTime === 0 || now - lastSpellTime > WINDOW_MS)) {
+        addLog(`[振り] 検知 (速度:${Math.round(speed)}) → 呪文待ち`, "log-info");
+      }
+      tryCastMagic(now, "swing");
+    }
+
+    function tryCastMagic(now, trigger) {
+      if (gameOver) return;
+      if (!lastSpellType || lastSwingTime === 0 || lastSpellTime === 0) return;
+
+      const diff = Math.abs(lastSwingTime - lastSpellTime);
+      if (diff <= WINDOW_MS) {
+        const diffSec = (diff / 1000).toFixed(2);
+        const order = trigger === "spell" ? "振り→呪文" : "呪文→振り";
+        const type = lastSpellType;
+
+        if (type === "shield") {
+          if (now < shieldCooldownUntil || now < shieldEndTime) return;
+          activateShield(now);
+          addLog(`★防御展開! シールド (${order} ズレ ${diffSec}s)`, "log-shield");
+        } else {
+          if (now < cooldownUntil) return;
+          castAttackMagic(type, wand.displayX, wand.displayY);
+          addLog(`★発動OK! ${SPELLS[type].name} (${order} ズレ ${diffSec}s)`, "log-ok");
+          cooldownUntil = now + COOLDOWN_MS;
+        }
+
+        lastSwingTime = 0;
+        lastSpellTime = 0;
+        lastSpellType = null;
+      }
+    }
+
+    // シールド発動＆直前弾の即時ジャストガード判定
+    function activateShield(now) {
+      shieldStartTime = now;
+      shieldEndTime = now + SHIELD_DURATION_MS;
+      shieldCooldownUntil = shieldEndTime + SHIELD_COOLDOWN_MS;
+      spawnBurst(wand.displayX, wand.displayY, "#22d3ee", "#ffffff", 16);
+
+      // すでに目の前（z <= 0.28）に迫っていた敵弾があれば即ジャストガード発動
+      for (const s of enemyShots) {
+        if (!s.reflected && s.z <= 0.28) {
+          triggerJustGuard(s);
+        }
+      }
+    }
+
+    // ジャストガード（弾き返し）
+    function triggerJustGuard(shot) {
+      shot.reflected = true;
+      shot.zSpeed = 0.048; // 奥へ高速で跳ね返す
+      parryFlash = 1.0;
+      score += 150;
+      const p = project3D(shot.wx, shot.wy, shot.z);
+      spawnBurst(p.sx, p.sy, "#22d3ee", "#ffffff", 24);
+      addFloatText(p.sx, p.sy - 20, "JUST GUARD!! +150", "#22d3ee", 28);
+      addLog("★★ JUST GUARD! 敵弾を跳ね返した！ (+150)", "log-shield");
+    }
+
+    // 攻撃魔法発射（2D照準優先＋軽いロックオン補助）
+    function castAttackMagic(type, x, y) {
+      const spec = SPELLS[type];
+
+      // 照準の近くに敵がいれば軽くロックオン補助
+      let lockTarget = null;
+      let bestDist = Infinity;
+      for (const e of enemies) {
+        const d = Math.hypot(x - e.sx, y - e.sy);
+        if (d <= e.drawR + 58 && d < bestDist) {
+          bestDist = d;
+          lockTarget = e;
+        }
+      }
+
+      projectiles.push({
+        type,
+        spec,
+        x,
+        y,
+        z: 0.04,
+        hitEnemyIds: new Set(),
+        lockTargetId: lockTarget ? lockTarget.id : null
+      });
+
+      spawnBurst(x, y, spec.color, spec.subColor, 14);
+    }
+
+    // 杖のキネマティクス（遅延追従＋最大長クランプ）
+    function updateWandKinematics() {
+      const centerX = canvas.width * 0.5;
+      const targetBaseX = centerX + (wand.displayX - centerX) * WAND_CONFIG.followRatio + 25;
+      const targetBaseY = canvas.height + 30;
+
+      wand.baseX += (targetBaseX - wand.baseX) * WAND_CONFIG.baseLerp;
+      wand.baseY += (targetBaseY - wand.baseY) * WAND_CONFIG.baseLerp;
+
+      const dx = wand.baseX - wand.displayX;
+      const dy = wand.baseY - wand.displayY;
+      const dist = Math.hypot(dx, dy) || 1;
+      const clampedDist = Math.max(WAND_CONFIG.minLength, Math.min(WAND_CONFIG.maxLength, dist));
+
+      wand.drawBaseX = wand.displayX + (dx / dist) * clampedDist;
+      wand.drawBaseY = wand.displayY + (dy / dist) * clampedDist;
+
+      wand.smoothSpeed = wand.smoothSpeed * 0.75 + wand.speed * 0.25;
+
+      const mx = wand.displayX + (wand.drawBaseX - wand.displayX) * WAND_CONFIG.slashMidRatio;
+      const my = wand.displayY + (wand.drawBaseY - wand.displayY) * WAND_CONFIG.slashMidRatio;
+
+      wand.slashTrail.push({
+        tx: wand.displayX,
+        ty: wand.displayY,
+        mx,
+        my,
+        speed: wand.smoothSpeed
+      });
+      if (wand.slashTrail.length > WAND_CONFIG.trailFrames) {
+        wand.slashTrail.shift();
+      }
+    }
+
+    // グリッド方式による色トラッキング（背景ノイズ完全除外）
+    function trackWand(now) {
+      procCtx.save();
+      procCtx.scale(-1, 1);
+      procCtx.drawImage(video, -procCanvas.width, 0, procCanvas.width, procCanvas.height);
+      procCtx.restore();
+
+      const data = procCtx.getImageData(0, 0, procCanvas.width, procCanvas.height).data;
+      const tol = Number(tolRange.value);
+      const w = procCanvas.width;
+      const h = procCanvas.height;
+
+      const cellSize = 10;
+      const cols = w / cellSize;
+      const rows = h / cellSize;
+      const gridCount = new Int32Array(cols * rows);
+      const gridSumX = new Int32Array(cols * rows);
+      const gridSumY = new Int32Array(cols * rows);
+
+      const minS = Math.max(25, targetHSV.s - 45);
+      const minV = Math.max(30, targetHSV.v - 45);
+
+      for (let y = 0; y < h; y++) {
+        const gy = (y / cellSize) | 0;
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const hsv = rgbToHsv(data[i], data[i + 1], data[i + 2]);
+          if (hueDist(hsv.h, targetHSV.h) <= tol && hsv.s >= minS && hsv.v >= minV) {
+            const idx = gy * cols + ((x / cellSize) | 0);
+            gridCount[idx]++;
+            gridSumX[idx] += x;
+            gridSumY[idx] += y;
+          }
+        }
+      }
+
+      let bestIdx = -1;
+      let bestCellCount = 0;
+      for (let i = 0; i < gridCount.length; i++) {
+        if (gridCount[i] > bestCellCount) {
+          bestCellCount = gridCount[i];
+          bestIdx = i;
+        }
+      }
+
+      let sumX = 0, sumY = 0, count = 0;
+      if (bestIdx !== -1 && bestCellCount >= 3) {
+        const bx = bestIdx % cols;
+        const by = (bestIdx / cols) | 0;
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = by + dy;
+          if (ny < 0 || ny >= rows) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            const nx = bx + dx;
+            if (nx < 0 || nx >= cols) continue;
+            const idx = ny * cols + nx;
+            count += gridCount[idx];
+            sumX += gridSumX[idx];
+            sumY += gridSumY[idx];
+          }
+        }
+      }
+
+      if (count >= 8) {
+        const rawX = (sumX / count) * (canvas.width / w);
+        const rawY = (sumY / count) * (canvas.height / h);
+        const moveDist = Math.hypot(rawX - wand.x, rawY - wand.y);
+
+        let alpha = 0.04;
+        if (moveDist < 4.5) alpha = 0.04;
+        else if (moveDist < 15) alpha = 0.35;
+        else alpha = 0.78;
+
+        wand.prevX = wand.x;
+        wand.prevY = wand.y;
+        wand.x += (rawX - wand.x) * alpha;
+        wand.y += (rawY - wand.y) * alpha;
+
+        wand.vx = wand.x - wand.prevX;
+        wand.vy = wand.y - wand.prevY;
+        wand.speed = Math.hypot(wand.vx, wand.vy);
+
+        const dispAlpha = moveDist > 15 ? 0.85 : 0.45;
+        wand.displayX += (wand.x - wand.displayX) * dispAlpha;
+        wand.displayY += (wand.y - wand.displayY) * dispAlpha;
+
+        wand.detected = true;
+        wand.lostSince = 0;
+
+        if (wand.speed >= Number(swingRange.value)) {
+          registerSwing(now, wand.speed);
+        }
+      } else {
+        if (wand.lostSince === 0) wand.lostSince = now;
+        const lostMs = now - wand.lostSince;
+
+        if (lostMs < 150) {
+          wand.vx *= 0.65;
+          wand.vy *= 0.65;
+          wand.x = Math.max(0, Math.min(canvas.width, wand.x + wand.vx));
+          wand.y = Math.max(0, Math.min(canvas.height, wand.y + wand.vy));
+          wand.displayX += (wand.x - wand.displayX) * 0.5;
+          wand.displayY += (wand.y - wand.displayY) * 0.5;
+          wand.speed = Math.hypot(wand.vx, wand.vy);
+        } else {
+          wand.detected = false;
+          wand.speed = 0;
+          wand.vx = 0;
+          wand.vy = 0;
+
+          if (lostMs > 300) {
+            wand.displayX += (DEFAULT_TIP.x - wand.displayX) * 0.08;
+            wand.displayY += (DEFAULT_TIP.y - wand.displayY) * 0.08;
+          }
+        }
+      }
+
+      updateWandKinematics();
+    }
+
+    // 音声認識
+    function startSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        setSpeechState("err", "非対応ブラウザ");
+        transcriptEl.textContent = "1〜4キーでテスト可能";
+        return;
+      }
+
+      clearWatchdog();
+      if (restartTimer) clearTimeout(restartTimer);
+      if (recognition) {
+        try { recognition.onend = null; recognition.abort(); } catch (_) {}
+      }
+
+      const isContinuous = continuousToggle.checked;
+      recognition = new SpeechRecognition();
+      recognition.lang = "ja-JP";
+      recognition.continuous = isContinuous;
+      recognition.interimResults = true;
+
+      let lastResIndex = -1;
+      let consumedLen = 0;
+
+      recognition.onstart = () => {
+        lastResIndex = -1;
+        consumedLen = 0;
+        setSpeechState("ok", isContinuous ? "認識中(連続)" : "認識中(単発)");
+        setVoiceActive(false);
+        transcriptEl.textContent = "待機中...";
+      };
+
+      recognition.onspeechstart = () => {
+        setVoiceActive(true);
+        armWatchdog();
+      };
+
+      recognition.onspeechend = () => {
+        setVoiceActive(false);
+      };
+
+      recognition.onresult = (event) => {
+        clearWatchdog();
+
+        const resIndex = event.results.length - 1;
+        const res = event.results[resIndex];
+        const fullText = res[0].transcript.trim();
+
+        if (resIndex !== lastResIndex || fullText.length < consumedLen) {
+          lastResIndex = resIndex;
+          consumedLen = 0;
+        }
+
+        transcriptEl.textContent = fullText || "...";
+
+        const unconsumed = fullText.slice(consumedLen);
+        if (!unconsumed) return;
+
+        const lower = unconsumed.toLowerCase();
+        for (const [type, spec] of Object.entries(SPELLS)) {
+          if (spec.keywords.some((kw) => lower.includes(kw.toLowerCase()))) {
+            consumedLen = fullText.length;
+            registerSpell(type, "音声");
+            break;
+          }
+        }
+      };
+
+      recognition.onerror = (e) => {
+        clearWatchdog();
+        setVoiceActive(false);
+        if (e.error === "no-speech" || e.error === "aborted") return;
+        setSpeechState("err", `エラー(${e.error})`);
+        addLog(`[音声] エラー: ${e.error}`, "log-warn");
+      };
+
+      recognition.onend = () => {
+        clearWatchdog();
+        setVoiceActive(false);
+        if (!running) return;
+
+        setSpeechState("warn", "再起動中...");
+        const delay = continuousToggle.checked ? 220 : 120;
+        restartTimer = setTimeout(() => {
+          if (!running) return;
+          try {
+            recognition.start();
+          } catch (_) {
+            setSpeechState("err", "停止（リセットを押してください）");
+          }
+        }, delay);
+      };
+
+      try {
+        recognition.start();
+      } catch (_) {
+        setSpeechState("err", "起動失敗");
+      }
+    }
+
+    restartSpeechBtn.addEventListener("click", () => {
+      addLog("[音声] 手動リセットを実行", "log-mute");
+      startSpeechRecognition();
+    });
+
+    continuousToggle.addEventListener("change", () => {
+      if (!running) return;
+      const modeText = continuousToggle.checked ? "ON (連続)" : "OFF (単発ループ)";
+      addLog(`[音声] continuous切替 → ${modeText}`, "log-mute");
+      startSpeechRecognition();
+    });
+
+    // 1点透視の背景アリーナ＆グリッド描画
+    function drawArenaGrid(isCameraMode) {
+      if (!isCameraMode) {
+        // 暗い魔法空間グラデーション
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, VP_Y + 120);
+        skyGrad.addColorStop(0, "#090b1a");
+        skyGrad.addColorStop(1, "#1e1b4b");
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const floorGrad = ctx.createLinearGradient(0, VP_Y + 110, 0, canvas.height);
+        floorGrad.addColorStop(0, "#171430");
+        floorGrad.addColorStop(1, "#07080f");
+        ctx.fillStyle = floorGrad;
+        ctx.fillRect(0, VP_Y + 110, canvas.width, canvas.height - (VP_Y + 110));
+      }
+
+      ctx.save();
+      const lineAlpha = isCameraMode ? 0.25 : 0.42;
+      ctx.strokeStyle = `rgba(99, 102, 241, ${lineAlpha})`;
+      ctx.lineWidth = 1.2;
+
+      // 横線（奥行き z = 1.0 → 0.05）
+      const zSteps = [1.0, 0.82, 0.66, 0.52, 0.39, 0.27, 0.16, 0.06];
+      for (const z of zSteps) {
+        const left = project3D(-1.3, 0, z);
+        const right = project3D(1.3, 0, z);
+        ctx.beginPath();
+        ctx.moveTo(left.sx, left.floorY);
+        ctx.lineTo(right.sx, right.floorY);
+        ctx.stroke();
+      }
+
+      // 放射状の縦線（wx = -1.2 ～ +1.2）
+      for (let i = -4; i <= 4; i++) {
+        const wx = i * 0.3;
+        const far = project3D(wx, 0, 1.0);
+        const near = project3D(wx, 0, 0.02);
+        ctx.beginPath();
+        ctx.moveTo(far.sx, far.floorY);
+        ctx.lineTo(near.sx, near.floorY);
+        ctx.stroke();
+      }
+
+      // 奥のゲートライン（地平線アクセント）
+      const farL = project3D(-1.3, 0, 1.0);
+      const farR = project3D(1.3, 0, 1.0);
+      ctx.strokeStyle = `rgba(129, 140, 248, ${isCameraMode ? 0.35 : 0.65})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(farL.sx, farL.floorY);
+      ctx.lineTo(farR.sx, farR.floorY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 敵の更新
+    function updateEnemies(now) {
+//      if (enemies.length < 3 && now - lastSpawnTime > 2600) {
+      if (enemies.length < 2 && now - lastSpawnTime > 4500) {
+        spawnEnemy();
+        lastSpawnTime = now;
+      }
+
+      const shieldActive = now < shieldEndTime;
+
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const e = enemies[i];
+        e.phase += 0.06;
+        if (e.hitFlash > 0) e.hitFlash--;
+
+        if (e.type === "chaser") {
+          // 接近型: 左右に揺れながら手前へ迫る
+          e.wx += e.vx + Math.sin(e.phase) * 0.004;
+          if (e.wx < -0.82 || e.wx > 0.82) e.vx *= -1;
+          e.z -= e.vz;
+
+          // プレイヤー目の前到達（体当たり）
+          if (e.z <= 0.08) {
+            const p = project3D(e.wx, e.wy, e.z);
+            if (shieldActive) {
+              // シールドで弾き返す
+              e.z = 0.42;
+              e.hp -= 15;
+              e.hitFlash = 8;
+              spawnBurst(p.sx, p.sy, "#22d3ee", "#ffffff", 16);
+              addFloatText(p.sx, p.sy - 20, "GUARD! 弾き返し", "#22d3ee", 22);
+              addLog("[防御] 接近敵の体当たりをシールドで弾いた！", "log-shield");
+              if (e.hp <= 0) {
+                score += 100;
+                enemies.splice(i, 1);
+              }
+            } else {
+              damagePlayer(18, "接近敵の体当たり");
+              enemies.splice(i, 1);
+            }
+          }
+        } else {
+          // 遠距離型（メイジ）
+          if (e.state === "approach") {
+            e.z -= 0.0045;
+            e.wx += e.vx;
+            if (e.wx < -0.78 || e.wx > 0.78) e.vx *= -1;
+            if (e.z <= e.targetZ) {
+              e.z = e.targetZ;
+              e.state = "idle";
+              e.stateTimer = now;
+            }
+          } else if (e.state === "idle") {
+            e.wx += e.vx * 0.8;
+            if (e.wx < -0.78 || e.wx > 0.78) e.vx *= -1;
+            if (now - e.stateTimer >= e.nextChargeDelay) {
+              e.state = "charging";
+              e.stateTimer = now;
+              addLog("[予兆] メイジが攻撃をチャージ中！(シールド準備 or 攻撃で中断)", "log-warn");
+            }
+          } else if (e.state === "charging") {
+            // フェーズ1: チャージ予兆（1.9秒）
+            const elapsed = now - e.stateTimer;
+            if (elapsed >= 1900) {
+              // フェーズ2: エネルギー弾発射（約1.4秒かけてプレイヤーへ飛来）
+              enemyShots.push({
+                wx: e.wx,
+                wy: e.wy,
+                z: e.z,
+//                zSpeed: e.z / 82,
+                zSpeed: e.z / 200,
+                ownerId: e.id,
+                reflected: false
+              });
+              e.state = "idle";
+              e.stateTimer = now;
+//              e.nextChargeDelay = 2800 + Math.random() * 1400;
+              e.nextChargeDelay = 4500 + Math.random() * 2000;
+              addLog("[攻撃] 敵の魔法弾が迫ってくる！", "log-dmg");
+            }
+          } else if (e.state === "stunned") {
+            if (now - e.stateTimer >= 950) {
+              e.state = "idle";
+              e.stateTimer = now;
+            }
+          }
+        }
+      }
+    }
+
+    // 敵の描画（奥→手前ソート済み）
+    function drawEnemies(now) {
+      const sorted = [...enemies].sort((a, b) => b.z - a.z);
+
+      for (const e of sorted) {
+        const hover = e.type === "mage" ? Math.sin(e.phase) * 0.04 : Math.abs(Math.sin(e.phase)) * 0.05;
+        const p = project3D(e.wx, e.wy + hover, e.z);
+        const r = Math.max(12, e.baseRadius * p.scale);
+        e.sx = p.sx;
+        e.sy = p.sy;
+        e.drawR = r;
+
+        // 足元の影（接地感）
+        ctx.save();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+        ctx.beginPath();
+        ctx.ellipse(p.sx, p.floorY, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // チャージ予兆演出（収束リング）
+        if (e.state === "charging") {
+          const prog = Math.min(1, (now - e.stateTimer) / 1900);
+          const ringR = r * (2.8 - prog * 1.85);
+
+          ctx.strokeStyle = `rgba(248, 113, 113, ${(0.45 + prog * 0.55).toFixed(2)})`;
+          ctx.lineWidth = 2.5 + prog * 3;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, ringR, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // 内側の脈動オーラ
+          ctx.fillStyle = `rgba(239, 68, 68, ${(0.18 + prog * 0.35).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r * (1.2 + prog * 0.3), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 本体描画
+        if (e.type === "mage") {
+          // 遠距離型（メイジ：ひし形＋フード風）
+          ctx.fillStyle = e.hitFlash > 0
+            ? "#ffffff"
+            : e.state === "stunned"
+              ? "#94a3b8"
+              : "#dc2626";
+          ctx.beginPath();
+          ctx.moveTo(p.sx, p.sy - r * 1.15);
+          ctx.lineTo(p.sx + r * 0.95, p.sy);
+          ctx.lineTo(p.sx, p.sy + r * 1.05);
+          ctx.lineTo(p.sx - r * 0.95, p.sy);
+          ctx.closePath();
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = e.state === "charging" ? "#fef08a" : "#fca5a5";
+          ctx.stroke();
+
+          // 光る目
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(p.sx - r * 0.25, p.sy - r * 0.1, Math.max(2.5, r * 0.12), 0, Math.PI * 2);
+          ctx.arc(p.sx + r * 0.25, p.sy - r * 0.1, Math.max(2.5, r * 0.12), 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // 接近型（スライム）
+          ctx.fillStyle = e.hitFlash > 0 ? "#ffffff" : "rgba(168, 85, 247, 0.9)";
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = "#f3e8ff";
+          ctx.stroke();
+
+          ctx.fillStyle = "#111";
+          ctx.beginPath();
+          ctx.arc(p.sx - r * 0.28, p.sy - r * 0.12, Math.max(2.5, r * 0.12), 0, Math.PI * 2);
+          ctx.arc(p.sx + r * 0.28, p.sy - r * 0.12, Math.max(2.5, r * 0.12), 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 詠唱警告ラベル
+        if (e.state === "charging") {
+          ctx.fillStyle = "#fef08a";
+          ctx.font = `bold ${Math.max(12, Math.round(16 * p.scale))}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText("⚠ 詠唱中!", p.sx, p.sy - r - 20);
+          ctx.textAlign = "left";
+        }
+
+        // HPバー
+        const barW = Math.max(40, r * 1.6);
+        const barH = 6;
+        const hpRatio = Math.max(0, e.hp / e.maxHp);
+        ctx.fillStyle = "#111";
+        ctx.fillRect(p.sx - barW / 2, p.sy - r - 14, barW, barH);
+        ctx.fillStyle = e.type === "mage" ? "#f97316" : "#22c55e";
+        ctx.fillRect(p.sx - barW / 2, p.sy - r - 14, barW * hpRatio, barH);
+        ctx.restore();
+      }
+    }
+
+    // プレイヤー魔法弾の更新＆描画（奥行き通過＋2D照準判定）
+    function updateAndDrawProjectiles(now) {
+      for (let i = projectiles.length - 1; i >= 0; i--) {
+        const p = projectiles[i];
+        p.z += p.spec.zSpeed;
+
+        // 軽いロックオン追尾
+        if (p.lockTargetId !== null) {
+          const target = enemies.find((e) => e.id === p.lockTargetId);
+          if (target) {
+            p.x += (target.sx - p.x) * 0.16;
+            p.y += (target.sy - p.y) * 0.16;
+          }
+        }
+
+        const scale = 0.45 / (p.z + 0.35);
+        const r = Math.max(7, p.spec.radius * scale);
+
+        // 描画（軽量な重ね描き）
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 1.4, 0, Math.PI * 2);
+        ctx.globalAlpha = 0.28;
+        ctx.fillStyle = p.spec.color;
+        ctx.fill();
+
+        ctx.globalAlpha = 1.0;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = p.spec.color;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r * 0.45, 0, Math.PI * 2);
+        ctx.fillStyle = p.spec.subColor;
+        ctx.fill();
+        ctx.restore();
+
+        // 敵との奥行き通過＆2D距離判定
+        let consumed = false;
+        for (let j = enemies.length - 1; j >= 0; j--) {
+          const e = enemies[j];
+          if (p.hitEnemyIds.has(e.id)) continue;
+
+          if (Math.abs(p.z - e.z) <= 0.12) {
+            const dist = Math.hypot(p.x - e.sx, p.y - e.sy);
+            const hitR = e.drawR + p.spec.hitRadius * scale * 0.55;
+            if (dist <= hitR) {
+              p.hitEnemyIds.add(e.id);
+              e.hp -= p.spec.damage;
+              e.hitFlash = 6;
+              spawnBurst(e.sx, e.sy, p.spec.color, p.spec.subColor, 14);
+              addFloatText(e.sx, e.sy - e.drawR, `${p.spec.damage}`, p.spec.subColor, 20);
+
+              // チャージ中の詠唱妨害
+              if (e.state === "charging") {
+                e.state = "stunned";
+                e.stateTimer = now;
+                score += 30;
+                addFloatText(e.sx, e.sy - e.drawR - 22, "CANCEL! +30", "#fde047", 20);
+                addLog("★ 敵の詠唱を中断させた！ (+30)", "log-ok");
+              }
+
+              if (e.hp <= 0) {
+                const pts = e.type === "mage" ? 150 : 100;
+                score += pts;
+                spawnBurst(e.sx, e.sy, "#ffffff", p.spec.color, 22);
+                addFloatText(e.sx, e.sy - 10, `撃破 +${pts}`, "#34d399", 24);
+                enemies.splice(j, 1);
+              }
+
+              // サンダー以外は1体ヒットで消滅（サンダーは広範囲巻き込み可）
+              if (p.type !== "thunder") {
+                consumed = true;
+                break;
+              }
+            }
+          }
+        }
+
+        if (consumed || p.z >= 1.08) {
+          projectiles.splice(i, 1);
+        }
+      }
+    }
+
+    // 敵のエネルギー弾＆反射弾の更新と描画
+    function updateAndDrawEnemyShots(now) {
+      let minIncomingZ = 999;
+
+      for (let i = enemyShots.length - 1; i >= 0; i--) {
+        const s = enemyShots[i];
+
+        if (!s.reflected) {
+          // 手前（プレイヤー）へ飛来
+          s.z -= s.zSpeed;
+          // プレイヤー中央へ少しずつ収束
+          s.wx *= 0.985;
+          if (s.z < minIncomingZ) minIncomingZ = s.z;
+
+          const p = project3D(s.wx, s.wy, s.z);
+          const r = Math.max(10, 34 * p.scale);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r * 1.45, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(239, 68, 68, 0.3)";
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+          ctx.fillStyle = "#ef4444";
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r * 0.48, 0, Math.PI * 2);
+          ctx.fillStyle = "#fef08a";
+          ctx.fill();
+          ctx.restore();
+
+          // 着弾判定（z <= 0.08）
+          if (s.z <= 0.08) {
+            if (now < shieldEndTime) {
+              if (now - shieldStartTime <= JUST_GUARD_MS) {
+                triggerJustGuard(s);
+              } else {
+                // 通常ガード
+                spawnBurst(p.sx, p.sy, "#22d3ee", "#ffffff", 18);
+                addFloatText(p.sx, p.sy - 20, "GUARD!", "#22d3ee", 26);
+                addLog("[防御] シールドで敵弾をガード！", "log-shield");
+                enemyShots.splice(i, 1);
+              }
+            } else {
+              damagePlayer(20, "敵の魔法弾");
+              enemyShots.splice(i, 1);
+            }
+          }
+        } else {
+          // ジャストガード反射弾：奥の敵へ高速帰還
+          s.z += s.zSpeed;
+          const target = enemies.find((e) => e.id === s.ownerId) || enemies[0];
+          if (target) {
+            s.wx += (target.wx - s.wx) * 0.22;
+            s.wy += (target.wy - s.wy) * 0.22;
+          }
+
+          const p = project3D(s.wx, s.wy, s.z);
+          const r = Math.max(10, 32 * p.scale);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r * 1.5, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(34, 211, 238, 0.35)";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r, 0, Math.PI * 2);
+          ctx.fillStyle = "#22d3ee";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.arc(p.sx, p.sy, r * 0.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#ffffff";
+          ctx.fill();
+          ctx.restore();
+
+          if (target && Math.abs(s.z - target.z) <= 0.14) {
+            target.hp -= 80;
+            target.hitFlash = 10;
+            spawnBurst(target.sx, target.sy, "#22d3ee", "#ffffff", 26);
+            addFloatText(target.sx, target.sy - target.drawR, "反射 80!", "#22d3ee", 26);
+            if (target.hp <= 0) {
+              const pts = target.type === "mage" ? 150 : 100;
+              score += pts;
+              const idx = enemies.indexOf(target);
+              if (idx !== -1) enemies.splice(idx, 1);
+              addFloatText(target.sx, target.sy + 10, `撃破 +${pts}`, "#34d399", 24);
+            }
+            enemyShots.splice(i, 1);
+          } else if (s.z >= 1.1) {
+            enemyShots.splice(i, 1);
+          }
+        }
+      }
+
+      // 着弾直前（z < 0.38）の画面端レッドアラート
+      if (minIncomingZ < 0.38) {
+        const pulse = 0.25 + 0.25 * Math.sin(now * 0.025);
+        ctx.save();
+        ctx.strokeStyle = `rgba(239, 68, 68, ${pulse.toFixed(2)})`;
+        ctx.lineWidth = 22;
+        ctx.strokeRect(0, 0, canvas.width, canvas.height);
+        ctx.restore();
+      }
+    }
+
+    // 持続型シールド（六角形魔法陣バリア）の描画
+    function drawShieldBarrier(now) {
+      if (now >= shieldEndTime) return;
+      const remRatio = (shieldEndTime - now) / SHIELD_DURATION_MS;
+      const cx = wand.displayX * 0.55 + (canvas.width * 0.5) * 0.45;
+      const cy = wand.displayY * 0.55 + (canvas.height * 0.5) * 0.45;
+      const radius = 155;
+      const rot = now * 0.0018;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // 外周の光輪
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(34, 211, 238, ${(0.12 + remRatio * 0.14).toFixed(2)})`;
+      ctx.fill();
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = `rgba(103, 232, 249, ${(0.45 + remRatio * 0.5).toFixed(2)})`;
+      ctx.stroke();
+
+      // 回転する六角形魔法陣
+      ctx.rotate(rot);
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const ang = (Math.PI / 3) * i;
+        const px = Math.cos(ang) * radius * 0.88;
+        const py = Math.sin(ang) * radius * 0.88;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(165, 243, 252, 0.85)";
+      ctx.stroke();
+
+      // 内側の逆回転リング（残り時間アーク）
+      ctx.rotate(-rot * 2);
+      ctx.beginPath();
+      ctx.arc(0, 0, radius * 0.62, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * remRatio);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawSlashTrail() {
+      const trail = wand.slashTrail;
+      if (trail.length < 2) return;
+
+      ctx.save();
+      for (let i = 1; i < trail.length; i++) {
+        const p0 = trail[i - 1];
+        const p1 = trail[i];
+        const ratio = i / (trail.length - 1);
+        const speedFactor = Math.min(1, p1.speed / 35);
+        const alpha = ratio * (0.05 + speedFactor * 0.40);
+
+        if (alpha < 0.04) continue;
+        ctx.beginPath();
+        ctx.moveTo(p0.tx, p0.ty);
+        ctx.lineTo(p1.tx, p1.ty);
+        ctx.lineTo(p1.mx, p1.my);
+        ctx.lineTo(p0.mx, p0.my);
+        ctx.closePath();
+
+        ctx.fillStyle = `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawVirtualWand() {
+      const px = wand.drawBaseX;
+      const py = wand.drawBaseY;
+      const tx = wand.displayX;
+      const ty = wand.displayY;
+
+      ctx.save();
+      const ang = Math.atan2(ty - py, tx - px);
+      const nx = -Math.sin(ang);
+      const ny = Math.cos(ang);
+      const baseHalf = 11;
+      const tipHalf = 4.5;
+
+      ctx.beginPath();
+      ctx.moveTo(px + nx * baseHalf, py + ny * baseHalf);
+      ctx.lineTo(tx + nx * tipHalf, ty + ny * tipHalf);
+      ctx.lineTo(tx - nx * tipHalf, ty - ny * tipHalf);
+      ctx.lineTo(px - nx * baseHalf, py - ny * baseHalf);
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(px, py, tx, ty);
+      grad.addColorStop(0, "#451a03");
+      grad.addColorStop(0.65, "#78350f");
+      grad.addColorStop(1, "#d97706");
+      ctx.fillStyle = grad;
+      ctx.fill();
+      ctx.strokeStyle = "#fde68a";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const gx = px + (tx - px) * 0.22;
+      const gy = py + (ty - py) * 0.22;
+      ctx.beginPath();
+      ctx.moveTo(gx + nx * 10, gy + ny * 10);
+      ctx.lineTo(gx - nx * 10, gy - ny * 10);
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 4;
+      ctx.stroke();
+
+      const boost = Math.min(1, wand.smoothSpeed / 45);
+      const orbRadius = 10 + boost * 4;
+
+      if (wand.detected) {
+        ctx.beginPath();
+        ctx.arc(tx, ty, orbRadius + 8 + boost * 10, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(56, 189, 248, ${(0.22 + boost * 0.25).toFixed(2)})`;
+        ctx.fill();
+      }
+
+      ctx.beginPath();
+      ctx.arc(tx, ty, orbRadius, 0, Math.PI * 2);
+      ctx.fillStyle = wand.detected ? "#38bdf8" : "#64748b";
+      ctx.fill();
+
+      if (wand.detected) {
+        ctx.beginPath();
+        ctx.arc(tx - orbRadius * 0.25, ty - orbRadius * 0.25, orbRadius * 0.35, 0, Math.PI * 2);
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // HUD（スコア・HP・シールド状態）
+    function drawOverlayHUD(now) {
+      // 左上: SCORE & HP
+      ctx.fillStyle = "rgba(10, 12, 20, 0.68)";
+      ctx.fillRect(14, 12, 210, 62);
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 20px sans-serif";
+      ctx.fillText(`SCORE: ${score}`, 24, 36);
+
+      ctx.font = "bold 12px sans-serif";
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillText(`HP ${playerHp}/${PLAYER_MAX_HP}`, 24, 58);
+
+      const hpBarX = 94, hpBarY = 48, hpBarW = 118, hpBarH = 12;
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(hpBarX, hpBarY, hpBarW, hpBarH);
+      const hpRatio = playerHp / PLAYER_MAX_HP;
+      ctx.fillStyle = hpRatio > 0.4 ? "#22c55e" : "#ef4444";
+      ctx.fillRect(hpBarX, hpBarY, hpBarW * hpRatio, hpBarH);
+
+      // 右上: シールド状態バッジ
+      let shText = "SHIELD: READY";
+      let shBg = "rgba(14, 116, 144, 0.8)";
+      if (now < shieldEndTime) {
+        shText = `SHIELD展開 ${((shieldEndTime - now) / 1000).toFixed(1)}s`;
+        shBg = "rgba(34, 211, 238, 0.9)";
+      } else if (now < shieldCooldownUntil) {
+        shText = `SHIELD回復 ${((shieldCooldownUntil - now) / 1000).toFixed(1)}s`;
+        shBg = "rgba(51, 65, 85, 0.85)";
+      }
+      ctx.fillStyle = shBg;
+      ctx.fillRect(canvas.width - 184, 12, 170, 28);
+      ctx.fillStyle = now < shieldEndTime ? "#082f49" : "#fff";
+      ctx.font = "bold 13px sans-serif";
+      ctx.fillText(shText, canvas.width - 172, 31);
+
+      // 杖未検知警告
+      if (!wand.detected) {
+        ctx.fillStyle = "rgba(239, 68, 68, 0.85)";
+        ctx.fillRect(canvas.width - 184, 46, 170, 26);
+        ctx.fillStyle = "#fff";
+        ctx.font = "bold 13px sans-serif";
+        ctx.fillText("杖を見失っています", canvas.width - 168, 64);
+      }
+
+      // 画面フラッシュ（被弾・ジャストガード）
+      if (damageFlash > 0) {
+        ctx.fillStyle = `rgba(239, 68, 68, ${(damageFlash * 0.42).toFixed(2)})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        damageFlash = Math.max(0, damageFlash - 0.05);
+      }
+      if (parryFlash > 0) {
+        ctx.fillStyle = `rgba(103, 232, 249, ${(parryFlash * 0.35).toFixed(2)})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        parryFlash = Math.max(0, parryFlash - 0.06);
+      }
+    }
+
+    function loop(now) {
+      if (!running) return;
+
+      trackWand(now);
+
+      // 1. 背景＋1点透視グリッド
+      if (viewMode === "camera") {
+        ctx.save();
+        ctx.scale(-1, 1);
+        ctx.drawImage(video, -canvas.width, 0, canvas.width, canvas.height);
+        ctx.restore();
+        ctx.fillStyle = "rgba(0, 0, 0, 0.25)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        drawArenaGrid(true);
+      } else {
+        drawArenaGrid(false);
+      }
+
+      // 2. ゲーム進行（ゲームオーバーでなければ更新）
+      if (!gameOver) {
+        updateEnemies(now);
+      }
+      drawEnemies(now);
+
+      if (!gameOver) {
+        updateAndDrawProjectiles(now);
+        updateAndDrawEnemyShots(now);
+      }
+
+      // 3. パーティクル
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life -= 0.04;
+        if (pt.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = pt.life;
+        ctx.fillStyle = pt.color;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1.0;
+      }
+
+      // 4. 持続シールド＆杖＆照準
+      drawShieldBarrier(now);
+      drawSlashTrail();
+      if (viewMode === "wand") {
+        drawVirtualWand();
+      }
+
+      ctx.save();
+      ctx.strokeStyle = wand.detected ? "#00ffcc" : "rgba(148, 163, 184, 0.5)";
+      ctx.lineWidth = viewMode === "wand" ? 1.5 : 3;
+      ctx.beginPath();
+      ctx.arc(wand.displayX, wand.displayY, 20, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // 5. フローティングテキスト
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i];
+        ft.y += ft.vy;
+        ft.life -= 0.022;
+        if (ft.life <= 0) {
+          floatTexts.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+        ctx.font = `bold ${ft.size}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 4;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+
+      // 6. HUD
+      drawOverlayHUD(now);
+
+      // 7. タイミングゲージ更新
+      const swingRem = lastSwingTime > 0 ? Math.max(0, WINDOW_MS - (now - lastSwingTime)) : 0;
+      const spellRem = lastSpellTime > 0 ? Math.max(0, WINDOW_MS - (now - lastSpellTime)) : 0;
+
+      swingBar.style.width = `${(swingRem / WINDOW_MS) * 100}%`;
+      swingTimeEl.textContent = `${(swingRem / 1000).toFixed(1)}s`;
+      swingLabel.textContent = swingRem > 0 ? "振り: OK!" : "振り: 待機";
+
+      spellBar.style.width = `${(spellRem / WINDOW_MS) * 100}%`;
+      spellTimeEl.textContent = `${(spellRem / 1000).toFixed(1)}s`;
+      spellLabel.textContent = spellRem > 0 && lastSpellType
+        ? `呪文: ${SPELLS[lastSpellType].name}`
+        : "呪文: 待機";
+
+      requestAnimationFrame(loop);
+    }
+
+    retryBtn.addEventListener("click", () => {
+      resetGameState();
+    });
+
+    startBtn.addEventListener("click", async () => {
+      startBtn.disabled = true;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 800, height: 600, facingMode: "user" },
+          audio: false
+        });
+        video.srcObject = stream;
+        await video.play();
+
+        running = true;
+        startTime = performance.now();
+        startBtn.textContent = "動作中";
+        restartSpeechBtn.disabled = false;
+        resetGameState();
+        startSpeechRecognition();
+        requestAnimationFrame(loop);
+      } catch (err) {
+        alert("カメラの起動に失敗しました: " + err.message);
+        startBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
